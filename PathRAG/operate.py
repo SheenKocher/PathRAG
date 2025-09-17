@@ -1014,14 +1014,16 @@ from collections import defaultdict
 async def find_paths_and_edges_with_stats(graph, target_nodes):
 
     result = defaultdict(lambda: {"paths": [], "edges": set()})
-    path_stats = {"1-hop": 0, "2-hop": 0, "3-hop": 0}   
+    path_stats = {"1-hop": 0, "2-hop": 0, "3-hop": 0, "4-hop": 0, "5-hop": 0}
     one_hop_paths = []
     two_hop_paths = []
     three_hop_paths = []
+    four_hop_paths = []
+    five_hop_paths = []
 
     async def dfs(current, target, path, depth):
 
-        if depth > 3: 
+        if depth > 5:
             return
         if current == target: 
             result[(path[0], target)]["paths"].append(list(path))
@@ -1036,6 +1038,12 @@ async def find_paths_and_edges_with_stats(graph, target_nodes):
             elif depth == 3:
                 path_stats["3-hop"] += 1
                 three_hop_paths.append(list(path))
+            elif depth == 4:
+                path_stats["4-hop"] += 1
+                four_hop_paths.append(list(path))
+            elif depth == 5:
+                path_stats["5-hop"] += 1
+                five_hop_paths.append(list(path))
             return
         neighbors = graph.neighbors(current) 
         for neighbor in neighbors:
@@ -1050,7 +1058,7 @@ async def find_paths_and_edges_with_stats(graph, target_nodes):
     for key in result:
         result[key]["edges"] = list(result[key]["edges"])
 
-    return dict(result), path_stats , one_hop_paths, two_hop_paths, three_hop_paths
+    return dict(result), path_stats, one_hop_paths, two_hop_paths, three_hop_paths, four_hop_paths, five_hop_paths
 def bfs_weighted_paths(G, path, source, target, threshold, alpha):
     results = [] 
     edge_weights = defaultdict(float)  
@@ -1118,7 +1126,7 @@ async def _find_most_related_edges_from_entities3(
         G.add_edge(u, v) 
     G.add_nodes_from(nodes)
     source_nodes = [dp["entity_name"] for dp in node_datas]
-    result, path_stats, one_hop_paths, two_hop_paths, three_hop_paths = await find_paths_and_edges_with_stats(G, source_nodes)
+    result, path_stats, one_hop_paths, two_hop_paths, three_hop_paths, four_hop_paths, five_hop_paths = await find_paths_and_edges_with_stats(G, source_nodes)
 
 
     threshold = 0.3
@@ -1148,6 +1156,8 @@ async def _find_most_related_edges_from_entities3(
     length_1 = int(len(one_hop_paths)/2)
     length_2 = int(len(two_hop_paths)/2) 
     length_3 = int(len(three_hop_paths)/2) 
+    length_4 = int(len(four_hop_paths)/2)
+    length_5 = int(len(five_hop_paths)/2)
     results = []
     if one_hop_paths!=[]:
         results = one_hop_paths[0:length_1]
@@ -1155,6 +1165,10 @@ async def _find_most_related_edges_from_entities3(
         results = results + two_hop_paths[0:length_2]
     if three_hop_paths!=[]:
         results  =results + three_hop_paths[0:length_3]
+    if four_hop_paths!=[]:
+        results = results + four_hop_paths[0:length_4]
+    if five_hop_paths!=[]:
+        results = results + five_hop_paths[0:length_5]
 
     length = len(results)
     total_edges = 15
@@ -1173,7 +1187,57 @@ async def _find_most_related_edges_from_entities3(
     relationship = []
 
     for path in final_result:
-        if len(path) == 4:
+        if len(path) == 6:
+            s_name,b1_name,b2_name,b3_name,b4_name,t_name = path[0],path[1],path[2],path[3],path[4],path[5]
+            edge0 = await knowledge_graph_inst.get_edge(path[0], path[1]) or await knowledge_graph_inst.get_edge(path[1], path[0])
+            edge1 = await knowledge_graph_inst.get_edge(path[1],path[2]) or await knowledge_graph_inst.get_edge(path[2], path[1])
+            edge2 = await knowledge_graph_inst.get_edge(path[2],path[3]) or await knowledge_graph_inst.get_edge(path[3], path[2])
+            edge3 = await knowledge_graph_inst.get_edge(path[3],path[4]) or await knowledge_graph_inst.get_edge(path[4], path[3])
+            edge4 = await knowledge_graph_inst.get_edge(path[4],path[5]) or await knowledge_graph_inst.get_edge(path[5], path[4])
+            if edge0==None or edge1==None or edge2==None or edge3==None or edge4==None:
+                continue
+            e1 = "through edge ("+edge0["keywords"]+") to connect to "+s_name+" and "+b1_name+"."
+            e2 = "through edge ("+edge1["keywords"]+") to connect to "+b1_name+" and "+b2_name+"."
+            e3 = "through edge ("+edge2["keywords"]+") to connect to "+b2_name+" and "+b3_name+"."
+            e4 = "through edge ("+edge3["keywords"]+") to connect to "+b3_name+" and "+b4_name+"."
+            e5 = "through edge ("+edge4["keywords"]+") to connect to "+b4_name+" and "+t_name+"."
+            s = await knowledge_graph_inst.get_node(s_name)
+            s = "The entity "+s_name+" is a "+s["entity_type"]+" with the description("+s["description"]+")"
+            b1 = await knowledge_graph_inst.get_node(b1_name)
+            b1 = "The entity "+b1_name+" is a "+b1["entity_type"]+" with the description("+b1["description"]+")"
+            b2 = await knowledge_graph_inst.get_node(b2_name)
+            b2 = "The entity "+b2_name+" is a "+b2["entity_type"]+" with the description("+b2["description"]+")"
+            b3 = await knowledge_graph_inst.get_node(b3_name)
+            b3 = "The entity "+b3_name+" is a "+b3["entity_type"]+" with the description("+b3["description"]+")"
+            b4 = await knowledge_graph_inst.get_node(b4_name)
+            b4 = "The entity "+b4_name+" is a "+b4["entity_type"]+" with the description("+b4["description"]+")"
+            t = await knowledge_graph_inst.get_node(t_name)
+            t = "The entity "+t_name+" is a "+t["entity_type"]+" with the description("+t["description"]+")"
+            relationship.append([s+e1+b1+"and"+b1+e2+b2+"and"+b2+e3+b3+"and"+b3+e4+b4+"and"+b4+e5+t])
+        elif len(path) == 5:
+            s_name,b1_name,b2_name,b3_name,t_name = path[0],path[1],path[2],path[3],path[4]
+            edge0 = await knowledge_graph_inst.get_edge(path[0], path[1]) or await knowledge_graph_inst.get_edge(path[1], path[0])
+            edge1 = await knowledge_graph_inst.get_edge(path[1],path[2]) or await knowledge_graph_inst.get_edge(path[2], path[1])
+            edge2 = await knowledge_graph_inst.get_edge(path[2],path[3]) or await knowledge_graph_inst.get_edge(path[3], path[2])
+            edge3 = await knowledge_graph_inst.get_edge(path[3],path[4]) or await knowledge_graph_inst.get_edge(path[4], path[3])
+            if edge0==None or edge1==None or edge2==None or edge3==None:
+                continue
+            e1 = "through edge ("+edge0["keywords"]+") to connect to "+s_name+" and "+b1_name+"."
+            e2 = "through edge ("+edge1["keywords"]+") to connect to "+b1_name+" and "+b2_name+"."
+            e3 = "through edge ("+edge2["keywords"]+") to connect to "+b2_name+" and "+b3_name+"."
+            e4 = "through edge ("+edge3["keywords"]+") to connect to "+b3_name+" and "+t_name+"."
+            s = await knowledge_graph_inst.get_node(s_name)
+            s = "The entity "+s_name+" is a "+s["entity_type"]+" with the description("+s["description"]+")"
+            b1 = await knowledge_graph_inst.get_node(b1_name)
+            b1 = "The entity "+b1_name+" is a "+b1["entity_type"]+" with the description("+b1["description"]+")"
+            b2 = await knowledge_graph_inst.get_node(b2_name)
+            b2 = "The entity "+b2_name+" is a "+b2["entity_type"]+" with the description("+b2["description"]+")"
+            b3 = await knowledge_graph_inst.get_node(b3_name)
+            b3 = "The entity "+b3_name+" is a "+b3["entity_type"]+" with the description("+b3["description"]+")"
+            t = await knowledge_graph_inst.get_node(t_name)
+            t = "The entity "+t_name+" is a "+t["entity_type"]+" with the description("+t["description"]+")"
+            relationship.append([s+e1+b1+"and"+b1+e2+b2+"and"+b2+e3+b3+"and"+b3+e4+t])
+        elif len(path) == 4:
             s_name,b1_name,b2_name,t_name = path[0],path[1],path[2],path[3]
             edge0 = await knowledge_graph_inst.get_edge(path[0], path[1]) or await knowledge_graph_inst.get_edge(path[1], path[0])
             edge1 = await knowledge_graph_inst.get_edge(path[1],path[2]) or await knowledge_graph_inst.get_edge(path[2], path[1])
