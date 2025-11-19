@@ -8,6 +8,7 @@ hnswlib
 nano-vectordb
 neo4j
 networkx
+numpy
 ollama
 openai
 oracledb
@@ -22,6 +23,7 @@ tenacity
 
 
 # LLM packages
+sentence-transformers
 tiktoken
 torch
 transformers
